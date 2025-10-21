@@ -1,0 +1,764 @@
+\documentclass[reqno,14pt]{amsart}
+\usepackage{amsmath,amssymb,amsthm, mathtools, verbatim, graphicx, url,pinlabel,float,subfig, epigraph}
+\usepackage[justification=centering]{caption}
+\usepackage[usenames, dvipsnames]{color}
+
+\usepackage[letterpaper,hmargin=1in,vmargin=1in]{geometry}
+\usepackage[framed,numbered,autolinebreaks,useliterate]{mcode}
+
+\newcommand{\mar}[1]{{\marginpar{\sffamily{\tiny #1}}}}
+
+\usepackage{graphicx}
+\usepackage{enumitem,pinlabel}
+\setlist{  
+  listparindent=\parindent,
+  parsep=0pt,
+}
+\usepackage{mathrsfs,graphicx,url}
+\usepackage{tikz-cd}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+\newtheorem*{theorem*}{Theorem}
+\newtheorem*{lemma*}{Lemma}
+\newtheorem*{proposition*}{Proposition}
+\newtheorem*{corollary*}{Corollary}
+\newtheorem{lemma}{Lemma}[section]
+\newtheorem{proposition}[lemma]{Proposition}
+\newtheorem{corollary}[lemma]{Corollary}
+\newtheorem{fact}{Fact}[subsection]
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[subsection]
+\newtheorem{example}{Example}[subsection]
+\newtheorem{method}{Method}[subsection]
+\theoremstyle{remark}
+\newtheorem{claim}{Claim}[subsection]
+\newtheorem{question}{Question}[subsection]
+\newtheorem{note}{Note}[subsection]
+
+\newcommand{\jg}[1]{{\mar{JG:#1}}}
+\newcommand{\js}[1]{{\mar{JS:#1}}}
+\newcommand{\e}{\epsilon}
+
+\newcommand{\ep}{\varepsilon}
+\newcommand{\NN}{\mathbb{N}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\US}{\mathbb{S}}
+\newcommand{\C}{\mathbb{C}}
+\newcommand{\SC}{\mathcal{S}}
+\newcommand{\F}{\mathbb{F}}
+
+\newcommand\Ell{\mathop{\rm Ell}}
+\newcommand\Char{\mathop{\rm Char}}
+\newcommand\WF{\mathop{\rm WF}}
+\newcommand\supp{\mathop{\rm supp}}
+\newcommand\ran{\mathop{\rm ran}}
+\newcommand\real{\mathop{\rm Re}}
+\newcommand\imag{\mathop{\rm Im}}
+\newcommand\rank{\mathop{\rm rank}}
+\newcommand\col{\mathop{\rm col}}
+\newcommand\sign{\mathop{\rm sgn}}
+\newcommand*{\defeq}{\mathrel{\vcenter{\baselineskip0.5ex \lineskiplimit0pt
+                     \hbox{\scriptsize.}\hbox{\scriptsize.}}}%
+                     =}
+
+\begin{document}
+
+\begin{titlepage}
+   \begin{center}
+       \vspace*{1cm}
+
+       \textbf{Using Neural Networks for Option Pricing in Regime-Switching Models}
+            
+       \vspace{1.5cm}
+       \textit{Advisor: Dr. Ruihua Liu}
+       
+       \vspace{.5cm}
+       \textbf{Charles J. Destefani II}
+
+       \vfill
+        A clinic presented for the degree of\\
+        Masters of Financial Mathematics
+        
+       \vspace{0.8cm}
+     
+       \includegraphics[width=0.6\textwidth]{university}
+            
+       Department of Mathematics\\
+       College of Arts \& Sciences\\
+       University of Dayton\\
+       April 2023
+            
+   \end{center}
+\end{titlepage}
+
+\section{Abstract}
+We studied the application of neural networks (NNs) to European-style regime-switching option pricing models. We discuss this model's construction and operation in detail (including a comparison to the Black-Scholes model) and summarize the analytical and semi-Monte Carlo simulation approaches used for pricing. Further, we produced Matlab codes that implement these methods efficiently and generally. We conclude that NNs are appropriate for this pricing model, and begin to expand our consideration to American-style options.\\
+
+\section{Introduction}
+The Black-Scholes model has been a useful tool for option pricing in financial markets since its creation in the 1970s.  However, it assumes that macro-economic factors such as interest, dividend, and volatility rates are constant for the duration of an option's life. This makes the Black-Scholes inaccurate for pricing options with long maturity times. Regime switching models address this by allowing, for example, a bear market and bull market to have different parameters. This is a two-regime example, but we can generally have $M$ regimes. For larger values of $M$ ($M\ge20$) we begin to approximate the Heston model (because the volatility becomes approximately stochastic) efficiently since it does not necessitate any coupled partial differential equations (PDEs).\\ 
+
+The Regime-switching model has its own set of limitations; only the two-regime model has an analytical formula for European options. Formulas for higher regime models may exist, but their equations are not known. Further, the techniques (including Laplace transforms) used to find the solution of the two-regime model do not generalize well to more regimes/dimensions. Because of this lack, the `correct' option prices must be approximated. We can make high-quality approximations via tree methods, Monte Carlo simulations, semi-Monte Carlo simulations (if there is a partial solution to the model), finite difference (PDE) methods, or neural networks. We examine the effect of using neural networks (NNs) to approximate regime switching models with various numbers of regimes.\\
+
+Neural networks (NNs) are a relatively old tool that have seen explosive popularity in recent years enabled by advancements in computer technology and because of there capability to approximate difficult functions when given enough parameters and training data. We set out to test if NNs could fit our unknown regime-switching functions. For option pricing in particular, NNs are doubly desirable because once they are trained, they execute quickly enough to allow split-second arbitrage decisions $-$ a potential application of this model. Another reason to favor NNs is their lack of dimension-related constraints $-$ the only things stopping a NN from pricing an option involving hundreds of underlying assets is enough high-quality data and a powerful enough computer. Such high-dimensional options would be nearly impossible to price with any other of the aforementioned methods.\\
+
+Thus we set out to apply NNs to the regime switching model. Before we get into our network's construction, let's take a closer look at the regime switching model. Then we will dive into our implementation, results, and conclusions.\\
+
+\section{Regime Switching Models}
+Let $\alpha_t$ be a continuous-time Markov chain taking values among $M$ different states, where $M$ is the number of states (regimes) considered in the economy. Each state is labeled by an integer $i$  between 1 and $M$, so the state space of $\alpha_t$ is given by $\mathcal{M} \defeq \{ 1, \cdots, M \}$. Assume a constant generator $Q=(q_{i,j})_{M \times M}$ is given that represents the jump rates from state $i$ to state $j$. As per standard Markov chain theory, the entries $q_{i,j} \ge 0$ if $i \neq j$, and $q_{i,i} = -\sum_{j \neq i} q_{i,j}$ for each $i=1, \cdots, M$.\\
+
+We also assume that the risk-neutral probability space $(\Omega,\mathcal{F},\tilde{\mathcal{P}})$ is given. Let $B_t$ be a standard Brownian motion defined on $(\Omega,\mathcal{F},\tilde{\mathcal{P}})$ and assume it is independent of the Markov chain $\alpha_t$. We consider the following regime-switching geometric Brownian motion for the risk-neutral process of the underlying asset price $S_t$:
+\begin{equation*}
+    \frac{dS_t}{S_t} = (r_{\alpha_t} - d_{\alpha_t})dt + \sigma_{\alpha_t}dB_t, \quad t \ge 0,
+\end{equation*}
+where $r_{\alpha_t}$ represents the instantaneous risk-free interest rate, $d_{\alpha_t}$ is the dividend rate, and $\sigma_{\alpha_t}$ gives the volatility rate of the asset. Note that these parameters depend on the Markov chain $\alpha_t$, indicating that they can take different values in different regimes. Further, if these did not depend on the Markov chain, the above equation would reduce to standard geometric Brownian motion used to price options in the tradition Black-Scholes model. We also assume that $\sigma_i >0$ for all $i \in \mathcal{M}$. \\
+
+\subsection{Two regimes: The analytical formula for European Options}
+If we assume that we are in a two-regime case, $M=2$, then there are two interest rates, two dividend rates, two volatilities, and also two nontrivial state-change jump rates; any analytical formula would have to use all of these. The analytical formula for the price of a European-styled put option in a regime switching model with two regimes ($M=2$) is below. The derivation of this formula involves many technical details in both finance and modeling that will be omitted here. 
+\begin{equation}
+    \begin{split}
+        P_i(S) = \tilde{E} \bigl[e^{-\int_0^T r_{\alpha_t}dt} (K-S_T)^+ | S_0 = S, \alpha_0 = i \bigr] \\
+        = \int_0^K \int_0^T e^{-R(t)} \frac{y}{K-y} \times \rho \Bigl( \ln(K-y), m(t), V(t) \Bigr) \times f_i(t,T) dt dy
+    \end{split}
+\end{equation}
+for regime $i=1,2$ where $\rho \Bigl( \ln(K-y), m(t), V(t) \Bigr) = \frac{1}{\sqrt{2 \pi V(t)}} e^{-\frac{(\ln(K-y)-m(t))^2}{2V(t)}}$ is the Gaussian density function with mean $m(t)$ and variance $V(t)$ given by
+\begin{equation*}
+    \begin{split}
+        R(t) = (r_1-r_2)t+r_2 T, \quad D(t) = (d_1-d_2)t+d_2 T, \quad \Lambda(t) = (\lambda_1-\lambda_2)t + \lambda_2 T\\
+        V(t) = (\sigma_1^2 - \sigma_2^2)t + \sigma_2^2T, \quad m(t) = \log(S_0) + R(t) - D(t) -\frac{V(t)}{2},
+    \end{split}
+\end{equation*}  
+and $f_i(t,T)$ represents the density function of the time spent in regime 1, starting at $\alpha_0=i$. It is defined as:
+\begin{equation*}
+    \begin{split}
+        f_1(t,T) = e^{-\lambda_1 T} \delta_0 (T-t) + e^{-\Lambda(t)} \Bigl[ \sqrt{ \frac{\lambda_1 \lambda_2 t}{T-t}} I_1 (2 \sqrt{ \lambda_1 \lambda_2 t (T-t)}) + \lambda_1 I_0 (2\sqrt{ \lambda_1 \lambda_2 t (T-t)}) \Bigr], \\
+        f_2(t,T) = e^{-\lambda_2 T} \delta_0 (t) + e^{-\Lambda(t)} \Bigl[ \sqrt{ \frac{ \lambda_1 \lambda_2 (T-t)}{t}} I_1 (2\sqrt{ \lambda_1 \lambda_2 t (T-t)}) + \lambda_2 I_0 (2 \sqrt{\lambda_1 \lambda_2 t (T-t)}) \Bigr]
+    \end{split}
+\end{equation*}
+where $\delta_0$ represents the Dirac-delta function, $\lambda_1 = q_{1,2}$, $\lambda_2 = q_{2,1}$ are the (nontrivial) jump rates from regime 1 to 2 and 2 to 1 respectively, and $I_0$ and $I_1$ are modified Bessel functions given by:
+\begin{equation*}
+    I_0(z) = \sum_{n=0}^\infty \frac{(z/2)^{2n}}{(n!)^2},\qquad I_1(z) = \sum_{n=0}^\infty \frac{(z/2)^{2n+1}}{(n!)(n+1)!}.
+\end{equation*}
+
+Whew! What an equation! It isn't pretty, but it is exact. Notice how we get different option prices depending on which regime we start in (i.e., depending on $\alpha_0$).\\
+
+The European-style call formula is nearly the same:
+\begin{equation}
+    \begin{split}
+        C_i(S) = \tilde{E} \bigl[e^{-\int_0^T r_{\alpha_t}dt} (S_T-K)^+ | S_0 = S, \alpha_0 = i \bigr] \\
+        = \int_0^K \int_0^T e^{-R(t)} \frac{y}{y+K} \times \rho \Bigl(\ln(y+K), m(t), V(t) \Bigr) \times f_i(t,T) dt dy
+    \end{split}
+\end{equation}
+where everything else is defined identically.\\
+
+However, this double integral formula is difficult to integrate accurately. Practically,  when evaluating the prices in Matlab, it is easier to rewrite this in terms of the Black-Scholes equation instead of evaluating this double integral. To do this, first switch the order of integration and pull out the functions that only depend on $t$. We will demonstrate some of the intermediate steps on the put formula but the same process works for both calls and puts.
+
+\begin{equation*}
+    P_i(S) = \int_0^T e^{-R(t)} \times f_i(t,T) \int_0^K \frac{y}{K-y} \times \frac{1}{\sqrt{2 \pi V(t)}} e^{-\frac{ \Bigl( \ln(\frac{K-y}{S_0}) - \bigl(R(t) - D(t) - \frac{V(t)}{2} \bigr) \Bigr)^2 }{2V(t)}}  dy dt
+\end{equation*}
+The  interior integral with respect to $y$ is a $u$-substitution away from being recognizable as a log-normal random variable. By exploiting this, we can express this integral in terms of the standard normal's cumulative distribution function $N$. With a little massaging, this resembles the Black-Scholes equations. 
+\begin{equation*}
+\begin{split}
+    e^{-R(t)} \int_0^K \frac{y}{K-y} \frac{1}{\sqrt{2 \pi V(t)}} e^{-\frac{ \Bigl( \ln(\frac{K-y}{S_0}) - \bigl(R(t) - D(t) - \frac{V(t)}{2} \bigr) \Bigr)^2 }{2V(t)}}  dy = K e^{-R(t)} N(-g_2) - S e^{-D(t)} N(-g_1) \\
+    = BSM_{put} \bigl( S_0,K,T,R(t),D(t),\sqrt{V(t)} \bigr)
+\end{split}
+\end{equation*}
+where 
+\begin{equation*}
+    g_1 = \frac{1}{\sqrt{V(t)}} \Bigl[\ln(S_0/K)+R(t)-D(t)+\frac{V(t)}{2} \Bigr], \quad g_2 = g_1 - \sqrt{V(t)}.
+\end{equation*}
+These $g$ functions serve as analogous to Black-Scholes's $d_1$ and $d_2$, but now they are time-dependent functions.\\
+This allows us to express the entire analytical formula for puts in a two-regime model as follows. The price of a European put at time zero in a two-state regime switching model is:
+\begin{equation}
+\begin{split}
+    P_i(S) = \int_0^T f_i^*(t,T) \times BSM_{put} \Bigl(S_0,K,T,R(t),D(t),\sqrt{V(t)} \Bigr) dt \qquad \\
+    + e^{-\lambda_i T} \times BSM_{put} \Bigl(S_0,K,T,R(s),D(s),\sqrt{V(s)} \Bigr)
+\end{split}
+\end{equation}
+where $s=T$ when $i=1$ and $s=0$ when $i=2$, and $f_i^*$ is $f_i$ minus the Dirac-delta part. This last term arises from the Dirac-delta function in the density, so the one in the integral need not include that term. They look like so:
+\begin{equation*}
+    \begin{split}
+        f_1^*(t,T) = e^{-\Lambda(t)} \Bigl[ \sqrt{ \frac{\lambda_1 \lambda_2 t}{T-t}} I_1 (2 \sqrt{ \lambda_1 \lambda_2 t (T-t)}) + \lambda_1 I_0 (2\sqrt{ \lambda_1 \lambda_2 t (T-t)}) \Bigr], \\
+        f_2^*(t,T) = e^{-\Lambda(t)} \Bigl[ \sqrt{ \frac{ \lambda_1 \lambda_2 (T-t)}{t}} I_1 (2\sqrt{ \lambda_1 \lambda_2 t (T-t)}) + \lambda_2 I_0 (2 \sqrt{\lambda_1 \lambda_2 t (T-t)}) \Bigr].
+    \end{split}
+\end{equation*}
+Similarly, the price of a European call at time zero in a 2-state regime switching model is:
+\begin{equation}
+\begin{split}
+    C_i(S) = \int_0^T f_i^*(t,T) \times BSM_{call} \Bigl(S_0,K,T,R(t),D(t),\sqrt{V(t)} \Bigr) dt \qquad \\
+    + e^{-\lambda_i T} \times BSM_{call} \Bigl(S_0,K,T,R(s),D(s),\sqrt{V(s)} \Bigr)
+\end{split}
+\end{equation}
+where $s=T$ when $i=1$ and $s=0$ when $i=2$.\\
+
+For the sake of completeness, we include here the definition of the regular Black-Scholes-Merton equations for European options since these are components in the implementation of this formula.
+\begin{equation*}
+    BSM_{call}(S_0,T,K,r,d,\sigma) = S_0 e^{-dT} N(d_1) - K e^{-r T}N(d_2)
+\end{equation*}
+and
+\begin{equation*}
+    BSM_{put}(S_0,T,K,r,d,\sigma) = K e^{-r T}N(-d_2) - S_0 e^{-dT} N(-d_1)
+\end{equation*}
+where 
+\begin{equation*}
+    d_1 = \frac{\ln(\frac{S_0}{K}) + (r-d+\frac{1}{2}\sigma^2) T}{\sigma \sqrt{T}}, \quad d_2 = d_1 - \sigma \sqrt{T}
+\end{equation*}
+\begin{equation*}
+    N(y) = \frac{1}{\sqrt{2 \pi}} \int_{-\infty}^y e^{\frac{-1}{2} u^2} du,
+\end{equation*}
+and $r, d, \sigma$ represent the risk-free interest, dividend, and volatility rates, respectively.\\
+
+\subsection{More than two regimes: semi-Monte Carlo simulations}
+If we increase the number of regimes, we find that we will have $M$ interest rates, dividend rates, and volatilities. We will also have $M^2-M$ nontrivial jump rates, and always have 4 other parameters $-$ the initial stock price and regime, the strike price, and the time to maturity/expiration of the option. All told, a regime-switching model with $M$ regimes has $M^2+2M+4$ parameters needed to fully enumerate/specify the model. \\
+
+When we generalize to more regimes, there is no analytical `exact' solution, so we have to rely on some sort of simulation to get an approximate answer. The method we used to do this was a semi-Monte Carlo simulation. The simulation is `semi' Monte Carlo because we will rely on the structure derived in the previous section. We can still express the option price of a sample path of a European option at time zero as a Black-Scholes equation in terms of $R(t)$, $D(t)$, and $V(t)$ $-$ So by slightly modifying the definition of these quantities and generating a statistically significant number of samples, then, by the law of large numbers, the average time-zero price approximates the correct option price.\\
+
+To redefine the regime-dependent quantities, we need to know how much time a given sample path spends in each state. For $i \in \mathcal{M}$ representing a given regime, define $T_i = \int_0^T 1_{\alpha_t = i} dt$ (where $1_i$ is the indicator function on condition $i$) to represent the time spent in that state. By definition we will have that $\sum_{i=1}^M T_i = T$. Our $R(t)$, $D(t)$, and $V(t)$ terms will rely on this property. They are defined as follows:
+\begin{equation*}
+    \begin{split}
+        R(t) = \sum_{i=1}^{M-1} (r_i-r_M)T_i + r_M T = \sum_{i=1}^{M} r_i T_i,\\ D(t) = \sum_{i=1}^{M-1} (d_i-d_M)T_i + d_M T = \sum_{i=1}^{M} d_i T_i,\\ 
+        V(t) = \sum_{i=1}^{M-1} (\sigma_i^2 - \sigma_M^2) T_i + \sigma_M^2 T = \sum_{i=1}^{M} \sigma_i^2 T_i.
+    \end{split}
+\end{equation*}
+The two forms can be demonstrated to be equivalent by using the fact that $\sum_{i=1}^M T_i = T$.\\
+
+This relationship, especially the second form of it, makes generating a sample path as easy as simulating how much time is spent in each regime and which regime is transitioned to next. The time spent in a given regime is exponentially distributed with rate given by $q_{i,i}$, so one random number can be drawn from this distribution to give a time step $dt$ representing how long the market (in this sample path) will be in state $i$.\\
+Then, to determine which state to transition to next, sample a uniform random variable and compare it to the cumulative sums of the current regime's row in the $Q$ regime matrix (i.e., compare rand() $< \sum_{j=1}^k q_i,j$ for each $k \in (1, 2, \cdots, M)$ excluding $i=j$, $i$ is fixed) until the condition is true. The first time that condition becomes true, the value of $k$ will become the new regime. We intentionally exclude $i=j$ from this cumulative sum because we already determined how long we would be in the current regime, and so we do not want to `transition' into the same state. This construction allows us to `convert' a uniform random variable on $[0,1]$ to a discrete random variable with $M-1$ states where each regime's weight is the width of the interval it represents and is proportional to its $q_{i,j}$ value.\\
+
+The sample path's values for $R(t), D(t)$ and $V(t)$ can be summed up as the random regime switches are simulated because the options we consider are path-independent. This means that it does not matter if one sample path spent the first half or the second half of its life in regime 1; all other things being equal but changing the order of the regimes will result in the same price. This also means that you can transition to a given state multiple times (if the $Q$ values are large, for example) and it will not effect the price.\\
+
+We used this method to generate a thousand sample paths and the option price for each path. Then the average of these prices is taken to be the correct option price. When we train a neural network to predict the option prices for more than two regimes, this method is used to generate the network's `ground truth' data.\\
+
+\section{Neural Network \& Data construction}
+A neural network (NN) is fundamentally a function approximator. We can consider it as a black box with inputs and outputs with some unknown computation between them. More depth than this into the theory and operation of neural networks is outside the scope of this article, so we will leave the background at that. In our experimentation, we considered only a feed-forward NN (also called a multi-layer perceptron) with six hidden layers using stochastic gradient descent.\\
+
+A typical NN's construction would set the inputs to the $M^2+2M+4$ parameters needed to fully specify the model, and then output the option's price (one number). However, one of those input variables is the initial regime. Since this quantity is discrete, we can actually remove this as an input and instead ask the network to predict the prices for each starting regime in one go. That means the network we used has $M^2+2M+3$ inputs and $M$ outputs. This construction eliminates the potential need of using $M$ separately trained NNs in favor of one with nearly identical construction.\\
+
+The network we used had 6 hidden layers with leaky ReLU (rectified linear unit) activation functions between each layer. Each layer had a width of 30 neurons. NNs typically connect every neuron from the previous layer to every neuron in the current layer with an associated weight. Matlab handled the heavy-lifting between the hidden layers, but between the final hidden layer and the output layer (whose values are the $M$ option prices starting in each regime), the network is able to give different prices for each output neuron because each output has its own set of weighted connections to the last hidden layer. This final hidden layer as differentiation between the functions for the starting regime may not be the best construction but it was sufficient to provide satisfactory approximations of the data.\\
+
+This technique to get more bang for the same NN buck is limited, however. We see regime-dependent errors in our tests with large $M$ values. Additionally, The NN could not adequately approximate both calls and puts at the same time with this construction. It may be possible with another network construction, but one layer was not enough information to learn the very different functions for calls and puts at the same time. The attempt to synthesize these into a single network is still in the code $-$ the dataset generating scripts have a Boolean specifically for using calls and puts or just puts.\\
+
+Up to this point, we've glossed over how we generated the data; we made scripts in Matlab that implement the formulas discussed in the previous sections. When this formula is called, it needs the parameters for an option, and it will output two or $M$ prices. The values for each of these parameters were selected by a Sobol sequence, then scaled and offset to be within the following ranges:
+\begin{lstlisting}
+mness = [0.5 5];            % S0/K, Moneyness
+T = [0.1 2];                % Time to maturity in years
+r = [0.005 0.1];            % Interest rates between 0.5% and 10%
+sig = [0.05 1.25];          % Volatilities between 5% and 125%
+q = [0.2 2];                % Transition jump rates in years
+div = [0 0.03];             % Dividend rates between 0% and 3%
+\end{lstlisting}
+Moneyness is a quantity used in finance to represent if an option's intrinsic value is above, at, or below its strike price. For example, a put is in-the-money if the stock price is below the strike price. The greater the moneyness, the more expensive the option will have to be because it is more likely to have a payoff. Moneyness in defined as $S_0/K$ where $S_0$ is the initial stock price and $K$ is the strike price. It is a nontrivial fact that the Black-Scholes equations (and also the Regime-Switching generalization) are linear with respect to $K$. That is, if an option with initial stock price $S_0$ and strike price $K$ had a price $P_0$, then a new option with stock price $\frac{S_0}{K}$ and strike price $1$ would have a price $\frac{P_0}{K}$. In this way, we can assume $K$ is always $1$ and reduce the number of parameters by one more. This further reduces the number of parameters we need to price an option to $M^2 +2M+2$.\\
+
+Note that we always assume a dividend rate is present, but if the underlying asset being priced does not give a dividend, those rates can be set to zero. For this reason, we consider that number of parameters to be fixed for a given $M$. \\
+
+We need to price many options to form a dataset to feed our NN. The network needs many examples of input and output pairs to be able to learn the function $-$ we gave it $10^5$ examples. This is more than enough to learn the necessary patterns for small $M$, but more would be better as $M$ grows. Our testing capped at $M=20$ due to time and hardware constraints. When $M=2$, we have an exact formula and so the entire dataset can be generated in 5-10 minutes on a modern high-end laptop (single threading, nothing fancy). However, when $M>2$, we must use the semi-Monte Carlo simulation that is more computationally intense. The run time is highly dependent on $M$; it ranges from 20 minutes at $M=3$ to 6 hours for $M=20$.\\
+
+\section{Results and Discussion}
+Our rewriting of the analytical and semi-Monte Carlo methods in terms of the Black-Scholes equation is not a new result, but all of these calculations were verified by hand and were crucial to understand before constructing the codes. (Though it may be the case that these formulas have not been complied into the same document before.) The functionalities provided by our codes are not novel, but they give good results. These codes are a major part of this work's results.\\
+
+We generated datasets with the methods and parameters described above and fed them into a NN. It set aside 20\% of the data for training and 10\% for validation and trained on the remaining 70\%. The `ADAM' optimizer was used with an initial learning rate of $10^{-2}$, 30 neurons per 6 hidden layers and 30 epochs. The other hyperparameters were not adjusted at all and this could provide an avenue for further optimization. The main error metric we focused on was root mean squared error (RMSE) $-$ this indicates the average error per trial/prediction in the testing dataset. The results of put option prices on the testing dataset are shown next.\\
+
+\subsection{Results of NN Tests}
+For $M=2$, the typical RMSE was $0.0028$ which, if we assume a $K=100$, corresponds to an average error of 28 cents per option priced with this NN. We will continue to use this assumption throughout this section, but keep in mind that a different value of $K$ could result in smaller or larger average errors accordingly. See Figure ~\ref{fig:M2} to see the associated graphs. Recall that Figure ~\ref{fig:f2} is output in terms of moneyness, so the results must be multiplied by $K$ to convert it into dollars.\\
+
+\begin{figure}[H]
+  \centering
+  \subfloat[Error Histogram]{\includegraphics[width=0.45\textwidth]{m2_hist.PNG}\label{fig:f1}}
+  \hfill
+  \subfloat[True Price vs. Approximate Price]{\includegraphics[width=0.45\textwidth]{m2_plot.PNG}\label{fig:f2}}
+  \caption{$M=2$ Plots}
+  \label{fig:M2}
+\end{figure}
+
+This is the best case because $M=2$. Going forward, our NN must be more complicated (handling more parameters) and our training data may not be exact.\\
+
+Next, we tried $M=3$. The typical RMSE was $0.0051$, which translates to an average 51-cent error per option. This was identical across regimes. These plots are shown in Figure ~\ref{fig:M3}.\\
+
+\begin{figure}[H]
+  \centering
+  \subfloat[Error Histogram]{\includegraphics[width=0.45\textwidth]{m3_hist.PNG}\label{fig:f3}}
+  \hfill
+  \subfloat[True Price vs. Approximate Price]{\includegraphics[width=0.45\textwidth]{m3_plot.PNG}\label{fig:f4}}
+  \caption{$M=3$ Plots}
+  \label{fig:M3}
+\end{figure}
+
+After that, we wanted to kick it up a notch. We tried $M=10$ next. The typical RMSE with hidden layer widths of 30 neurons was consistent across regimes at $0.0102$, or within \$1.02 of the true option price. These plots are shown in Figure ~\ref{fig:M10}. We found that increasing the width of the hidden layers could lead to improve performance at this level. By increasing $w$ to 50, we reduce the average RMSE to $0.0097$, but we have greater variation between regimes.\\
+
+\begin{figure}[H]
+  \centering
+  \subfloat[Error Histogram]{\includegraphics[width=0.45\textwidth]{m10_hist.PNG}\label{fig:f5}}
+  \hfill
+  \subfloat[True Price vs. Approximate Price]{\includegraphics[width=0.45\textwidth]{m10_plot.PNG}\label{fig:f6}}
+  \caption{$M = 10$ Plots}
+  \label{fig:M10}
+\end{figure}
+
+For our last test, we tried $M=20$ to see if/how much our results continued to ablate. The typical RMSE is $0.0123$ (within \$1.23 of the true price on average) and is still consistent across regimes. These plots are shown in Figure ~\ref{fig:M20}.\\
+
+\begin{figure}[H]
+  \centering
+  \subfloat[Error Histogram]{\includegraphics[width=0.45\textwidth]{m20_hist.PNG}\label{fig:f7}}
+  \hfill
+  \subfloat[True Price vs. Approximate Price]{\includegraphics[width=0.45\textwidth]{m20_plot.PNG}\label{fig:f8}}
+  \caption{$M = 20$ Plots}
+  \label{fig:M20}
+\end{figure}
+
+Notice that some of the outliers in Figure ~\ref{fig:f8} are grouped in horizontal line-segments across many regimes. This implies that, at least in some failure cases, the NN gave the same option with different starting states the same price when it should not have. This failure must be attributed to the NN construction of pricing each starting regime at the same time. \\
+
+\subsection{Discussion}
+These results are satisfactory. The data and training process were all reasonable and the results show a quantitative convergence to the proper functions across various numbers of regimes. The programs that achieved these results are general and can readily recreate any of the above results or a wider range of results. \\
+
+The ranges of the option parameters could be adjusted to either tighter or more general levels that could make the final network more applicable to the real market or a better approximation of the `true' regime-switching pricing function. To make the network's results more applicable to the market, significantly decreasing the time to maturity would likely be advantageous. However, when we let $T$ be very small, regime changes become increasingly unlikely and the results may be better approximated with established Black-Scholes methods.\\
+
+Another set of possible improvements would be to give the NN real-world data $-$ examples of real parameters and their corresponding market prices. However this data is significantly harder to gather, harder to analyze, and almost always not free which made it unsuitable for our purposes. Another problem with using regime switching models in the real world is that it is hard to determine your $Q$ state change matrix $-$ it usually requires extensive statistical analysis of either markets in general or the specific underlying asset. Further, it is hard to tell which state you're in at any given time; at the time of writing, it is unclear whether the United States is in a recession or not.\\
+
+\section{Conclusions and Future Work}
+With typical root mean squared errors between \$0.25 - \$1.25, this process would require improvement to be used in real trading models. However, it serves as an excellent proof of concept since neural networks had not previously been applied to this pricing model. Future work could include performing some fine-tuning to see how large the dataset sizes and networks need to be to get the average price accuracy within one or two cents.\\
+
+Another perhaps more interesting area to explore would be exploring the pricing of American Regime-Switching options. American styled options allow an option to be exercised early and are also far more common in the market than European options. Because of the greater flexibility offered by American options, they are universally more expensive then European options but are also significantly harder to price accurately $-$ even the Black-Scholes model (that's comparatively simple) does not have an analytical solution for American options. Further, because American options can be exercised at any time, there is no consensus on how to use NNs to price them. One approach that we have begun to explore is hybridizing a tree method with NNs; this entails discretizing time into $N$ steps at the boundaries of which the regime can change or the option can be exercised and using a NN to move the value of the option back one timestep. This means that each timestep has its own NN that is trained on $L$ randomly generated sample paths. (Each timestep gets its own $L$ samples for a total of $L \times N$ sample paths to price one American option.) The number of parameters is nearly the same as before; we can still use moneyness to eliminate the need to store $K$, but now we cannot use our trick to price each starting regime at the same time $-$ we need to give $\alpha_0$ as a starting parameter and run the process $M$ times to get all of the different time-zero prices. This gives us a total of $M^2 + 2M+3$ parameters, and a comparatively slow method. At present, we can approximate American option prices semi-accurately, and are exploring possible avenues to improve performance. The next section contains the approaches we've used so far.\\
+
+\section{American Regime Switching Option Pricing}
+American Regime Switching Option Pricing can be abbreviated to ARSOP. When we change from considering European options to considering American options, we use the same underlying pricing method (Regime-Switching geometric Brownian motion), but must make many decisions. The price formula of an American option in a RS model at time $t$ is:
+\begin{equation}
+    V(S,t,i) = \sup_{t \le \tau \le T} \tilde{E} \bigl[e^{-\int_t^T r_{\alpha_s}ds} g(S_\tau) | S_t = S, \alpha_t = i \bigr]
+\end{equation}
+where $g(S_\tau)$ is the payoff function. If the option being priced is a call, $g(S) = S-K$, and if it's a put, $g(S) = K-S$.\\
+Practically, we can't evaluate that supremum, so we must take the max of $V$ at discrete steps between the time of purchase and maturity. Define $N$ as the number of steps taken in time and $\Delta t \defeq \frac{T}{N}$ as their width in years. Assume that the option cannot be exercised between time steps, but only at the border between them (e.g. when $t=n \times \Delta t, \quad n \in 0, 1, 2, \cdots, N$). Also assume that the option/market can only change regimes at these points. These assumptions allow us to redefine $\alpha_n \defeq \alpha_{t_n}$ and $S_n \defeq S_{t_n}$ as constant for all $t\in [t_n,t_{n+1})$. This implies that $V_n(S,i)$ is constant for a given step $t_n$ also. Each of these option prices will be:
+\begin{equation} \label{V_n}
+    V_n(S,i) = \max \{ e^{-r_i \Delta t} \tilde{E} [V_{n+1}(S_{n+1}, \alpha_{n+1}) ], g(S) \}, \qquad n = 0, 1, 2, \cdots, N-1.
+\end{equation}
+For $n=N$, we have $V_N(S,i) = \max \{ g(S), 0 \}$.\\
+
+Now, our goal here is to use a NN to price these assets. Everything described so far is algorithmic and, if carried forward directly, would lead to a tree model. Here is the difference: instead of limiting the asset to moving to a finite number of price `nodes' at the next step and using the probabilities of each move to estimate the expectation at the next step, use a NN to estimate it. Define backwards recursively a function $q_n$. At $n=N$, $q_n = 0 \quad \forall S>0 \text{ and } i=1, 2, \cdots, M$. For each remaining step, $n=0,1,\cdots N-1$, define
+\begin{equation} \label{q_n1}
+    q_n = e^{-r_i \Delta t} \tilde{E} [ \max \{ q_{n+1}(S_{n+1}, \alpha_{n+1}) , g(S_{n+1}) \} ].
+\end{equation}
+It can be shown that this is equivalent to:
+\begin{equation} \label{q_n2}
+    q_n(S,i) = e^{-r_i \Delta t} \tilde{E} [V_{n+1}(S_{n+1}, \alpha_{n+1}) ].
+\end{equation}
+With this recursive function defined, we can see that \eqref{V_n} becomes:
+\begin{equation*}
+    V_n(S,i) = \max \{ q_n(S,i), g(S) \}, \qquad n = 0, 1, 2, \cdots, N.
+\end{equation*}
+The NN in this architecture approximates the function $q_n$ at each time step. We have some flexibility in how exactly we apply the NN to $q_n$, so we will discuss it further below. We can note here that each function is unique and results in needing $N$ distinct networks to price a single option. The reusability of these networks to price other options is still being evaluated (they may or may not be single use).\\
+
+If we assume for the time being that we can define, train, and get results from each $q_n$ function, we can finish defining the algorithm. Much like the tree method, we start at $n=N$ and set $q_N =0$. We then generate $L$ sample paths and use an approximation of the expected value to get an accepted output of the $q_n$ function called $y_n$. We feed $y_n$, along with each sample path's stock price and regime at time $n$, to the neural network at time $n$ ($y_n$ is the output, $q_n$ is the function, and the inputs are $S_{n}$ and $\alpha_{n}$; i.e. $q_n(S_n,\alpha_n)=y_n$). These input-output pairs train the NN and approximate the function $q_n$. Then step backward in time again, and repeat this process; get more samples, calculate a `ground truth' $y_n$ (which depends on the previous step's $q_{n+1}$ function), train the NN to approximate $q_n$, and step back again. The final price of the American option is $\max \{ q_0(S_0,\alpha_0), g(S_0)\}$.\\
+
+This process is very similar to a tree method, but the use of NNs theoretically makes this architecture more flexible by allowing larger time steps and higher dimensionality. However, because it utilizes many neural networks (each of which is data-hungry and slow), the result is a quite slow method.\\
+
+\subsection{NN Training and sample path generation}
+ Assume that each network has the same single-layer architecture. To train these NNs, each time step needs $L$ independently generated sample paths. These sample paths are generated from the underlying asset's price process like so:
+\begin{equation*}
+    S_{n+1} = S_n \Bigl[ 1 + \Delta t (r_i - d_i) + \sqrt{\Delta t} \sigma_i \epsilon_n  \Bigr]
+\end{equation*}
+When $n=0$, use $S_0=S$ and $\alpha_0=i$ as your initial conditions, and sample $\epsilon_n$ from a standard normal distribution $\mathcal{N}(0,1)$. This can be carried forward $N$ steps $L$ times to produce the stock's sample paths, but at each time step, the asset may change regimes. So at each step $n$, sample a continuous uniform random variable from $ [ 0,1)$ (let the sample be called $U$) and determine the next regime with the following pseudo-code:
+\begin{lstlisting}
+    if U <= P(i,1), set alpha(n+1) to 1.
+    else if U <= P(i,1)+P(i,2), set alpha(n+1) to 2.
+    ...
+    else if U <= sum(P(i,:)), set alpha(n+1) to M.
+\end{lstlisting}
+where $P$ is a probability matrix generated from the $Q$ state change matrix. More specifically, we represent this matrix as $P^\alpha$ because it describes the probabilities pertaining to state changes. For the diagonal entries, $P^\alpha_{i,i} = e^{Q_{i,i} \Delta t}$. For the remaining entries, the formula is $P^\alpha_{i,j} = (1-P^\alpha_{i,i}) \frac{Q_{i,j}}{-Q_{i,i}}$. In this manner, the probability of transitioning (or staying in) any given state corresponds to the width of the interval and to the likelihood that the random sample will fall into it.\\
+This methodology allows one to generate the next asset price and regime for each time step, and allows the efficient creation of $L$ many sample paths. The value of $L$ needs to be at least $10,000$ to get sufficiently trained NNs and therefore consistent results, but larger would be better.\\
+
+\subsection{Constructing $q_n$}
+We have discussed how to define the recursive function $q_n$ and 
+described how our sample paths are created. Before, we glossed over the fact that $q_n$ still has an expectation in it that depends on the future values of the asset; we will address this here.\\
+So far, We have explored calculating this risk-neutral expected value in two different ways: with one sample and with a two-M-branched tree. We will discuss each below.\\
+
+One work was able to successfully price American options with neural networks with the above-described architecture. They used a single sample to approximate the expected value. To see what we mean, recall \eqref{q_n1}. They simply define the desired output of the NN as:
+\begin{equation}
+    y_n^{(l)} = e^{-r_i \Delta t} \max \{ q_{n+1}(S_{n+1}, \alpha_{n+1}) , g(S_{n+1}) \}
+\end{equation}
+where $(l) \in \{ 1, \cdots L \}$ represents the specific sample path. That is, $q_n(S,i) = \tilde{E}[y_n^{(l)}]$, but they assume $q_n(S,i) = \tilde{E}[y_n^{(l)}] \approx y_n^{(l)}$, and use the latter to train their NNs with. Note that they have to make some sort of approximation here because an exact formula for $q_n$ does not exist--if it did, using it directly would likely be simpler than using neural networks! Then, the network's inputs are the stock price and regime, and the output is a guess at $y_n^{(l)}$ which we will call $\hat{y}_n^{(l)}$. The network's loss function is the least squares error between $y_n^{(l)}$ and $\hat{y}_n^{(l)}$ so that the network approximates the function ($q_n$) that maps $(S,\alpha)$ to $y_n^{(l)}$ for each sample path in $ l\in \{1, L\}$.\\
+This seems to work, but is a strange construction; the NN will only produce results as good as the data it's trained on, which involves a (somewhat) crude approximation. For this reason, we would not expect this algorithm to get good results approximating option prices when each step potentially introduces more error. On the flip side of this, the function is trained on sample paths and not on specific fixed price nodes; NNs are good at representing continuous functions. At any future $S_n$, the price has a continuous distribution, and will have a different (but related) distribution at $S_{n+1}$. Because of this, the algorithm is better suited for larger time steps and is less `rigid' than tree methods.\\
+
+One way we might improve these results is to borrow another leaf from the tree method (haha): use a finite number of future states to better approximate the future expectation. We will use $2M$ possible future states (at step $n+1$) for each given state at $S_n$. (The sample paths are generated as above, so at $S_n$, there is still a continuous distribution of asset prices.) For a given starting price and state $(S_n, \alpha_n = i)$, assume the price can go up or down (to $S_n u_i$ or down to $S_n dn_i$ where $u_i$ and $dn_i$ are up and down factors that depend on the current regime) and the regime may change to any of the others ($\alpha_{n+1} = j \quad j \in 1, 2, \cdots M$). This is a one-step tree between each timestep. The combinations of these moves give a total of $2M$ possible states at the next step. The probabilities for each of these possibilities depends on the regime-specific up and down factors and the state-change probability matrix $P$ (where $P^\alpha_{i,j}$ represents the probability of the state changing from regime $i$ to $j$). The up and down factors and the probabilities of going up are defined as follows: $u_i = e^{\sigma_i \sqrt{\Delta t}}$, $dn_i = \frac{1}{u_i}$, $P_i = \frac{e^{(r_i-d_i) \Delta t}-dn_i}{u_i-dn_i}$, where $r_i$, $d_i$, and $\sigma_i$ refer to the regime-specific interest rate, dividend rate, and volatility respectively. \\
+For example, the probability of going from $(S_n, i)$ to $(S_n dn_i, j)$ is $P^\alpha_{i,j} \times (1-P_i)$.\\
+
+We can use these possible states and their probabilities to estimate the true future expectation since an expected value is really just a probability-weighted average. The expected value of the stock price at time $n+1$, for example, would be $\tilde{E}(S_{n+1}) = \sum_{j=1}^M P^\alpha_{i,j} \Bigl[ P_i S_n u_i + (1-P_i) S_n dn_i \Bigr]$. The expected value we want to estimate is \eqref{q_n1}; a little more complicated. That expectation becomes
+\begin{equation}
+\begin{split}
+    \tilde{E} [ \max \{ q_{n+1}(S_{n+1}, \alpha_{n+1}) , g(S_{n+1}) \} ] \approx \\ 
+    \sum_{j=1}^M P^\alpha_{i,j} \Bigl[ P_i \max \{ q_{n+1}(S_n u_i,j), g(S_n u_i) \} + (1-P_i) \max \{ q_{n+1}(S_n dn_i,j), g(S_n dn_i) \} \Bigr]
+\end{split}
+\end{equation}
+which allows us to calculate the `ground truth' output data for the function $q_n (S_n,\alpha_n)$ as
+\begin{equation}
+    y_n^{(l)} = e^{-r_i \Delta t} \sum_{j=1}^M P^\alpha_{i,j} \Bigl[ P_i \max \{ q_{n+1}(S_n u_i,j), g(S_n u_i) \} + (1-P_i) \max \{ q_{n+1}(S_n dn_i,j), g(S_n dn_i) \} \Bigr].
+\end{equation}
+This serves as a much better approximation of the future expectation for each sample path. While moderately more computationally intensive, it noticeably improves results. To summarize, $q_n(S,i)=y_n$ is approximated by a NN at each timestep, and these are strung together backwards in time to find the time-zero price.\\
+
+\section{Appendices: Code}
+The five codes included in this appendix encompass the major tools used/developed over the course of this clinic project.\\
+To use these yourself, first generate a dataset (section 7.1), name it and save it, then import it to the code in section 7.5 which will call a neural network with the proper parameters. These are the only necessary parent functions, but the dependent functions are also included.\\
+
+\subsection{Data-set Generator} This only needs to be run the first time you use a new number of regimes (and shouldn't be use more often because these datasets are computationally intensive and produces large files). Note that the files must be named in the last line before running the code (or you might overwrite your last dataset), and should reflect the number of regimes used. If $M=2$, it will call the function with the analytical solution in it; if $M$ is any other natural number, the semi-Monte Carlo function will be used.
+
+\begin{lstlisting}
+ %Cj Destefani, Spring 2023, UD clinic project, Advisor: Dr. Liu.
+%Data set generating script for option pricing NN for regime swithcing 
+%model. Pick parameter ranges to make input data, then either use semi-MC 
+%simulations to estimate the put prices starting in each regime or use the
+%exact formula if M=2.
+
+%This is clinicDataMaker3--works with any natural number M.
+
+%% Key Parameters
+Datasetsize=1e5;            % # of datapoints put into dataset for NN.
+M=2;                        % # of regimes. 2 or more.
+N=1e3;                      % # of monte carlo runs to get data if M>2.
+
+%% Specify Option parameter ranges.
+% The first value defines the lower bound and the second value is the upper bound.
+mness = [0.5 5];            % S0/K, Moneyness
+T = [0.1 2];                % Time in years
+r = [0.005 0.1];            % Interest rates between 0.5% and 10%
+sig = [0.05 1.25];          % Volatilities between 5% and 125%
+q = [0.2 2];                % Transition jump rates in years
+div = [0 0.03];             % Dividend rates between 0% and 3%
+
+numParam = M^2 + 2*M + 2;   %number of parameters model has based on M
+
+%generate quasi-random numbers for parameter spacing
+Quasi = sobolset(numParam,'Skip',1024);
+Quasi = scramble(Quasi,'MatousekAffineOwen');
+inputs = Quasi(1:Datasetsize,:); % quasi-random Initial samples
+
+%% scale each input vector to be in the proper ranges
+inputs(:,1) = inputs(:,1)*(mness(2)-mness(1))+mness(1);    
+inputs(:,2) = inputs(:,2)*(T(2)-T(1))+T(1);                
+for m=3:M+2
+    inputs(:,m) = inputs(:,m)*(r(2)-r(1))+r(1);             % indices 3 thru M+2
+    inputs(:,m+M) = inputs(:,m+M)*(sig(2)-sig(1))+sig(1);   % indices M+3 thru 2M+2
+end 
+for m=(2*M+3):(M^2+M+2)
+    inputs(:,m) = inputs(:,m)*(q(2)-q(1))+q(1);             % indices 2M+3 thru M^2+M+2
+end
+for m=(M^2+M+3):(M^2+2*M+2)
+    inputs(:,m) = inputs(:,m)*(div(2)-div(1))+div(1);       % indices M^2+M+3 thru M^2+2M+2
+end
+
+%% Calculate Q matrices for each set of q's, and package data for function.
+%packaging other vectors
+R=zeros(Datasetsize,M);
+D=zeros(Datasetsize,M);
+Sig=zeros(Datasetsize,M);
+offset_R=2;
+offset_Sig=M+2;
+offset_D=M^2+M+2;
+for m=1:M
+    R(:,m)=inputs(:,m+offset_R);
+    Sig(:,m)=inputs(:,m+offset_Sig);
+    D(:,m)=inputs(:,m+offset_D);
+end
+
+%make Q
+Q=zeros(Datasetsize,M,M);
+temp1=zeros(Datasetsize,M^2-M);
+offset_temp=2*M+2;
+for m=1:M^2-M
+    temp1(:,m)=inputs(:,m+offset_temp); 
+end
+temp1=reshape(temp1,[Datasetsize,M,M-1]);   % they're iid; reordering's ok
+temp2=-sum(temp1,3);                    % row sums become diagonal entries
+for m=1:M
+    for n=1:M
+        if m==n
+            Q(:,m,n)=temp2(:,m);
+        elseif m>n
+            Q(:,m,n)=temp1(:,m,n);
+        else
+            Q(:,m,n)=temp1(:,m,n-1);
+        end
+    end
+end
+    
+%% Use regime switching methods to estimate the European option prices.
+Price=zeros(Datasetsize,M);
+if M==2
+    for i = 1:Datasetsize
+        [~,~,Price(i,1), Price(i,2)] = RSEOP(inputs(i,1), 1, inputs(i,2),inputs(i,3), inputs(i,4), inputs(i,9), inputs(i,10), inputs(i,5), inputs(i,6), inputs(i,7), inputs(i,8));
+    end
+else
+    for i = 1:Datasetsize
+        [~,P] = RSEOP_sMC(M,N,inputs(i,1),1,inputs(i,2),R(i,:),D(i,:),Sig(i,:),squeeze(Q(i,:,:)));
+        Price(i,:)=P;
+    end
+end
+
+%% Save Data
+save('clinic_m2.mat', 'Price', 'inputs');
+%price=(datasetsize x M), inputs=(datasetsize x (M^2 + 2M + 2))
+\end{lstlisting}
+
+\subsection{Two-regime Exact European Option Price}
+This and several other functions in this code are titled some variant of `RSEOP'; this stands for `Regime-Switching European Option Pricing'. This code implements the formula discussed in section 3.1. Note that we invoke the complementary error function (`erfc' in Matlab) instead of using the normal distribution's CDF directly $-$ the functionality is (at least, should be) equivalent.
+
+\begin{lstlisting}
+%Regime Switching European Options Pricing (RSEOP) 2 regime analytical formula.
+%CJ Destefani, reimplementation including dividends
+%2/17/23
+
+function [c1,c2,p1,p2]=RSEOP(S,K,T,r1,r2,div1,div2,sig1,sig2,lam1,lam2)
+    p_bsm=@(t) P_BSM(S,K,T,r1,r2,div1,div2,sig1,sig2,t);
+    c_bsm=@(t) C_BSM(S,K,T,r1,r2,div1,div2,sig1,sig2,t);
+    pdf1=@(t) Density(t,T,lam1,lam2,1);
+    pdf2=@(t) Density(t,T,lam1,lam2,2); 
+
+    int1=@(t) pdf1(t) .* p_bsm(t);  %integrand of p1
+    int2=@(t) pdf2(t) .* p_bsm(t);  %integrand of p2
+    int3=@(t) pdf1(t) .* c_bsm(t);  %integrand of c1
+    int4=@(t) pdf2(t) .* c_bsm(t);  %integrand of c2
+
+    p1=integral(int1,0,T) + exp(-lam1*T)*P_BSM(S,K,T,r1,r2,div1,div2,sig1,sig2,T); 
+    p2=integral(int2,0,T) + exp(-lam2*T)*P_BSM(S,K,T,r1,r2,div1,div2,sig1,sig2,0);
+    c1=integral(int3,0,T) + exp(-lam1*T)*C_BSM(S,K,T,r1,r2,div1,div2,sig1,sig2,T); 
+    c2=integral(int4,0,T) + exp(-lam2*T)*C_BSM(S,K,T,r1,r2,div1,div2,sig1,sig2,0);
+end
+
+function P = P_BSM(S,K,T,r1,r2,div1,div2,sig1,sig2,t) 
+    Rt=(r1-r2)*t + r2*T;
+    Dt=(div1-div2)*t + div2*T;
+    Vt=(sig1^2-sig2^2)*t + sig2^2*T;
+    d1=(log(S/K)+Rt-Dt+0.5*Vt)./sqrt(Vt); 
+    d2=d1-sqrt(Vt);
+    P=K*exp(-Rt)*0.5.*erfc(d2/sqrt(2)) - S*exp(-Dt)*0.5.*erfc(d1/sqrt(2));
+    %[~,P] =blsprice(S,K,Rt,T,sqrt(Vt),Dt); %the put price only
+end
+
+function C = C_BSM(S,K,T,r1,r2,div1,div2,sig1,sig2,t) 
+    Rt=(r1-r2)*t + r2*T;
+    Dt=(div1-div2)*t + div2*T;
+    Vt=(sig1^2-sig2^2)*t + sig2^2*T;
+    d1=(log(S/K)+Rt-Dt+0.5*Vt)./sqrt(Vt); 
+    d2=d1-sqrt(Vt);
+    C = S*exp(-Dt)*0.5.*erfc(-d1/sqrt(2)) - K*exp(-Rt)*0.5.*erfc(-d2/sqrt(2));
+    %[C,~] =blsprice(S,K,Rt,T,sqrt(Vt),Dt); %the call price only
+    %C = S*exp(-Dt)*normcdf(d1) - K*exp(-Rt)*normcdf(d2);
+end
+
+function F = Density(t,T,lam1,lam2,in1)
+    argu=2*sqrt(lam1*lam2*t.*(T-t)); %internal to bessel functions
+    tm=exp(-lam2*T+(lam2-lam1)*t); %constant in front of ?all? terms
+    tm1=sqrt(lam1*lam2*t./(T-t)); %constant 1 for I1 term
+    tm2=sqrt(lam1*lam2*(T-t)./t); %constant 2 for I1 term
+    I0=besseli(0,argu);
+    I1=besseli(1,argu);
+    if in1==1
+        F= tm.*(tm1.*I1+lam1*I0); %alpha0=1
+    else
+        F= tm.*(tm2.*I1+lam2*I0); %alpha0=2
+    end
+end
+\end{lstlisting}
+
+\subsection{Semi-Monte Carlo Function}  This function performs a simulation for pricing options with more than 2 regimes. This is called $10^5$ times by the dataset generation script whenever it makes a new set, and inside of each of those calls, the accepted price is the average of a thousand sample paths.
+
+\begin{lstlisting}
+%CJ Destefani, UD financial mathematics MS clinic, SPR 2023.
+
+%Semi-MC simulation to find Regime Switching European Options Prices
+% (RSEOP) for a general m states.
+
+%% FUNCTION VERSION
+function [C_fin, P_fin] = RSEOP_sMC(M,N,S,K,T,R,D,Sig,Q)
+V2=Sig.^2;
+C=zeros(N,M);   %call prices go here
+P=zeros(N,M);   %put prices per sample path
+
+%state change logic setup
+Qlower = tril(Q, -1);
+Qupper = triu(Q,  1);
+newQ = (Qlower(:, 1:M-1) + Qupper(:, 2:M))'; %removes diagonal. size is (M-1 x M).
+cdf=cumsum(newQ); %sums each column cumulatively like a cdf
+for m=1:M
+    cdf(:,m)=cdf(:,m)./cdf(M-1,m);  %normalize each column
+end
+
+% Semi-Monte Carlo Simulation loops
+for m=1:M
+    for n=1:N %MC runs
+        alpha=m; %loops through the possible starting states, but for given m, each MC run starts with the same alpha
+        t=0; Rt=0; Dt=0; Vt=0; %reset these for each MC run.
+        while t<T
+            dt=log(1-rand())/Q(alpha,alpha); %how long we spend in state alpha
+            t=t+dt; %increment t
+            if t<=T
+                Vt = Vt + V2(alpha)*dt; %add up each regimes contribution to the overall quantites Vt, Rt, and Dt
+                Rt = Rt + R(alpha)*dt;
+                Dt = Dt + D(alpha)*dt;
+            else %this catches if the last dt goes past T
+                Vt = Vt + V2(alpha)*(dt-t+T);
+                Rt = Rt + R(alpha)*(dt-t+T);
+                Dt = Dt + D(alpha)*(dt-t+T);
+            end
+            % state change logic
+            q=rand();
+            for i=1:M
+                if i<alpha
+                    if q<cdf(i,alpha)
+                        alpha=i;    %jump from state alpha to state i.
+                        break;
+                    end
+                elseif i>alpha
+                    if q<cdf(i-1,alpha) %i=alpha is ruled out, so i-1 fixes indexing
+                        alpha=i;
+                        break;
+                    end
+                end
+            end
+        end
+        %find call and put prices for the given sample path.
+        d1=(log(S/K)+Rt-Dt+0.5*Vt)./sqrt(Vt); %implementation of BSM formula
+        d2=d1-sqrt(Vt);
+        C(n,m) = S*exp(-Dt)*0.5.*erfc(-d1/sqrt(2)) - K*exp(-Rt)*0.5.*erfc(-d2/sqrt(2));
+        P(n,m) = K*exp(-Rt)*0.5.*erfc(d2/sqrt(2)) - S*exp(-Dt)*0.5.*erfc(d1/sqrt(2));
+    end
+end
+%find averages and final prices
+C_fin=mean(C,1)';
+P_fin=mean(P,1)';
+end
+\end{lstlisting}
+
+\subsection{Neural Network Function} This code is a functional version of a neural network. This one in particular accepts $M$ the number of regimes as an input and assumes that the given dataset (input and output) sizes correspond appropriately. It also accepts the width of the layers as an argument, but for our purposes, this variable was fixed at $w=30$. The last input is a Boolean; if true, the NN will execute in `verbose' mode which shows the training progress in real time. Note that when this executes it will by default plot both the error histogram and the predicted vs. ground truth prices (in terms of moneyness) grouped by regime.
+
+\begin{lstlisting}
+%modified code from clinicNN_05--make it a function
+%CJ Destefani, 3/7/23, clinic project
+
+%NN #6, M= number of regimes, variable. 
+% Price=(datasetsize x M), and M^2 + (2)M + 2 inputs. 
+
+% variable regime model, approximate data found with semi monte carlo sim, 
+% generating put prices only
+%input data may include dividends or not; it doesn't change NN's operations
+% at all. All data is from the clinicDataMaker2.m script.
+
+function clinicNN_f(M,w,Price,inputs,verbo)
+%Define the neural network
+numParam = size(inputs,2); %gives number of inputs (not datasetsize).
+layers = [
+    featureInputLayer(numParam,Normalization='zscore')
+    fullyConnectedLayer(w,WeightsInitializer='he') %initialized as normal RVs with mean 0 and var 2/sample size
+    leakyReluLayer
+    fullyConnectedLayer(w,WeightsInitializer='he') %hidden layer 2
+    leakyReluLayer
+    fullyConnectedLayer(w,WeightsInitializer='he') %hidden layer 3
+    leakyReluLayer
+    fullyConnectedLayer(w,WeightsInitializer='he') %hidden layer 4
+    leakyReluLayer
+    fullyConnectedLayer(w,WeightsInitializer='he') %hidden layer 5
+    leakyReluLayer  
+    fullyConnectedLayer(w,WeightsInitializer='he') %final hidden layer
+    leakyReluLayer                                  
+    fullyConnectedLayer(M,WeightsInitializer='he') %output/regression layer
+    leakyReluLayer
+    regressionLayer];
+
+n = size(Price,1);
+c = cvpartition(n,Holdout=1/5);     % Hold out 1/5 of the data set for testing
+XTrain = inputs(training(c),:);     % 4/5 of the input for training
+YTrain = Price(training(c),:);      % 4/5 of the target for training
+XTest = inputs(test(c),:);          % 1/5 of the input for testing
+YTest = Price(test(c),:);           % 1/5 of the target for testing
+
+nTrain = size(XTrain,1); %size of training set
+idx = randperm(nTrain,floor(nTrain*0.1)); % 10% validation data
+XValidation = XTrain(idx,:);
+XTrain(idx,:) = []; %removes validation data from xTrain
+YValidation = YTrain(idx,:);
+YTrain(idx,:) = [];
+
+if verbo
+    opts = trainingOptions('adam', ...
+    MaxEpochs=30, ... %was 30
+    Shuffle='once', ... %was 'every-epoch'
+    Plots='none', ...
+    Verbose=true, ... %was false
+    VerboseFrequency=500, ... %was 50
+    MiniBatchSize=200, ... %batch size. was 265
+    ValidationData={XValidation,YValidation}, ...
+    ValidationFrequency=500, ... %was 50
+    ValidationPatience=Inf, ...
+    InitialLearnRate=1e-2, ... %was 8.8e-3
+    LearnRateSchedule='piecewise', ...
+    LearnRateDropPeriod=5, ... %was 4
+    LearnRateDropFactor=0.2, ... %was .128
+    L2Regularization=1.9e-7, ...
+    SquaredGradientDecayFactor=0.55, ... %was .55
+    GradientDecayFactor=0.62);
+else
+    opts = trainingOptions('adam', ...
+    MaxEpochs=30, ... %was 30
+    Shuffle='once', ... %was 'every-epoch'
+    Plots='none', ...
+    Verbose=false, ...                        %only difference from above
+    VerboseFrequency=500, ... %was 50
+    MiniBatchSize=200, ... %batch size. was 265
+    ValidationData={XValidation,YValidation}, ...
+    ValidationFrequency=500, ... %was 50
+    ValidationPatience=Inf, ...
+    InitialLearnRate=1e-2, ... %was 8.8e-3
+    LearnRateSchedule='piecewise', ...
+    LearnRateDropPeriod=5, ... %was 4
+    LearnRateDropFactor=0.2, ... %was .128
+    L2Regularization=1.9e-7, ...
+    SquaredGradientDecayFactor=0.55, ... %was .55
+    GradientDecayFactor=0.62);
+end
+
+% Train the network.
+net = trainNetwork(XTrain,YTrain,layers,opts);
+
+% Test the network.
+YPred = predict(net,XTest);
+
+% Measure the results and plot the outputs.
+for m=1:M
+    fprintf('The RMSE of alpha0=%i is: %2.6f\n', m, sqrt(mean((YTest(:,m) - YPred(:,m)).^2)))
+end
+
+figure
+histogram(YTest - YPred, 50) %combines results from all starting Ms into same histrogram
+xlabel('Error Distribution')
+ylabel('Counts')
+
+figure
+plot([min(YTest),max(YTest)],[min(YTest),max(YTest)],'g')
+hold on
+for m=1:M
+    plot(YTest(:,m),YPred(:,m),'.')
+end
+hold off
+xlabel('Scaled Actual Price')
+ylabel('Scaled Predicted Price')
+title('Predictions on Test Data')
+legend('Location','northwest')
+end
+\end{lstlisting}
+
+\subsection{Run RSEOP NN} The last piece of code in our European regime switching option pricing is the one that calls the above functional NN and imports the initial dataset. It is short and self-explanatory.
+
+\begin{lstlisting}
+%run clincNN_f.m function with this script
+
+% CJ Destefani, 3/7/23, UD financial mathematics clinic.
+%Runs with any European option in M regimes with pre-generated data.
+
+%set hyperparameters
+M=20; %regime number
+w=30; %width of neural network's layers
+load('clinic_m20_div_p2.mat', 'Price', 'inputs'); %dataset used
+verbo=true; %use verbose settings to see NN's training prgress
+
+%call NN function
+clinicNN_f(M,w,Price,inputs,verbo)
+\end{lstlisting}
+
+\end{document}
