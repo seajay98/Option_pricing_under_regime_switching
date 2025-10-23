@@ -1,0 +1,57 @@
+%Regime Switching European Options Pricing (RSEOP) 2 regime analytical formula.
+%CJ Destefani, reimplementation including dividends
+%2/17/23
+%Correct. Checked by Liu 
+
+function [c1,c2,p1,p2]=RSEOP_Liu(S,K,T,r1,r2,div1,div2,sig1,sig2,lam1,lam2)
+    p_bsm=@(t) P_BSM(S,K,T,r1,r2,div1,div2,sig1,sig2,t);
+    c_bsm=@(t) C_BSM(S,K,T,r1,r2,div1,div2,sig1,sig2,t);
+    pdf1=@(t) Density_T1(t,T,lam1,lam2,1);
+    pdf2=@(t) Density_T1(t,T,lam1,lam2,2); 
+
+    int1=@(t) pdf1(t) .* p_bsm(t);  %integrand of p1
+    int2=@(t) pdf2(t) .* p_bsm(t);  %integrand of p2
+    int3=@(t) pdf1(t) .* c_bsm(t);  %integrand of c1
+    int4=@(t) pdf2(t) .* c_bsm(t);  %integrand of c2
+
+    p1=integral(int1,0,T) + exp(-lam1*T)*P_BSM(S,K,T,r1,r2,div1,div2,sig1,sig2,T); 
+    p2=integral(int2,0,T) + exp(-lam2*T)*P_BSM(S,K,T,r1,r2,div1,div2,sig1,sig2,0);
+    c1=integral(int3,0,T) + exp(-lam1*T)*C_BSM(S,K,T,r1,r2,div1,div2,sig1,sig2,T); 
+    c2=integral(int4,0,T) + exp(-lam2*T)*C_BSM(S,K,T,r1,r2,div1,div2,sig1,sig2,0);
+end
+
+function P = P_BSM(S,K,T,r1,r2,div1,div2,sig1,sig2,t) 
+    Rt=(r1-r2)*t + r2*T;
+    Dt=(div1-div2)*t + div2*T;
+    Vt=(sig1^2-sig2^2)*t + sig2^2*T;
+    d1=(log(S/K)+Rt-Dt+0.5*Vt)./sqrt(Vt); 
+    d2=d1-sqrt(Vt);
+    P=K*exp(-Rt)*0.5.*erfc(d2/sqrt(2)) - S*exp(-Dt)*0.5.*erfc(d1/sqrt(2));
+    %[~,P] =blsprice(S,K,Rt,T,sqrt(Vt),Dt); %the put price only
+end
+
+function C = C_BSM(S,K,T,r1,r2,div1,div2,sig1,sig2,t) 
+    Rt=(r1-r2)*t + r2*T;
+    Dt=(div1-div2)*t + div2*T;
+    Vt=(sig1^2-sig2^2)*t + sig2^2*T;
+    d1=(log(S/K)+Rt-Dt+0.5*Vt)./sqrt(Vt); 
+    d2=d1-sqrt(Vt);
+    %N=normcdf([d1,d2]);
+    C = S*exp(-Dt)*0.5.*erfc(-d1/sqrt(2)) - K*exp(-Rt)*0.5.*erfc(-d2/sqrt(2));
+    %C = S*exp(-Dt)*N(1) - K*exp(-Rt)*N(2);
+    %[C,~] =blsprice(S,K,Rt,T,sqrt(Vt),Dt); %the call price only
+end
+
+function F = Density_T1(t,T,lam1,lam2,input)
+    argu=2*sqrt(lam1*lam2*t.*(T-t));
+    tm=exp(-lam2*T+(lam2-lam1)*t);
+    tm1=sqrt(lam1*lam2*t./(T-t));
+    tm2=sqrt(lam1*lam2*(T-t)./t);
+    I0=besseli(0,argu);
+    I1=besseli(1,argu);
+    if input==1
+        F= tm.*(tm1.*I1+lam1*I0);
+    else
+        F= tm.*(tm2.*I1+lam2*I0);
+    end
+end
